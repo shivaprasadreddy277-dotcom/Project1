@@ -59,3 +59,39 @@ export interface StudyStreak {
   longestStreak: number;
   lastStudyDate: string | null;
 }
+
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type TaskStatus = 'todo' | 'in_progress' | 'completed';
+
+export interface StudyTask {
+  id: string;
+  title: string;
+  description: string;
+  topicId: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueDate: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export type ContentType = 'note' | 'flashcard' | 'link' | 'file';
+
+export interface ContentItem {
+  id: string;
+  title: string;
+  body: string;
+  type: ContentType;
+  topicId: string | null;
+  tags: string[];
+  url: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+}

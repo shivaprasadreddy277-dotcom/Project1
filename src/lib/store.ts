@@ -1,6 +1,6 @@
 'use client';
 
-import { Topic, JournalEntry, RevisionItem, Achievement, StudyStreak } from './types';
+import { Topic, JournalEntry, RevisionItem, Achievement, StudyStreak, StudyTask, ContentItem, ChatMessage } from './types';
 import { v4 as uuidv4 } from 'uuid';
 
 const STORAGE_KEYS = {
@@ -9,6 +9,9 @@ const STORAGE_KEYS = {
   REVISIONS: 'sb_revisions',
   ACHIEVEMENTS: 'sb_achievements',
   STREAK: 'sb_streak',
+  TASKS: 'sb_tasks',
+  CONTENT: 'sb_content',
+  CHAT: 'sb_chat',
 } as const;
 
 function getFromStorage<T>(key: string, defaultValue: T): T {
@@ -246,3 +249,187 @@ const DEFAULT_ACHIEVEMENTS: Achievement[] = [
   { id: 'fifty_hours', name: 'Scholar', description: 'Log 50 hours of study', icon: '🎓', unlockedAt: null, condition: 'Log 50 hours' },
   { id: 'master_topic', name: 'Master', description: 'Master a topic', icon: '👑', unlockedAt: null, condition: 'Master 1 topic' },
 ];
+
+// ======= STUDY TASKS =======
+
+export function getTasks(): StudyTask[] {
+  return getFromStorage<StudyTask[]>(STORAGE_KEYS.TASKS, []);
+}
+
+export function saveTask(task: Partial<StudyTask> & { title: string }): StudyTask {
+  const tasks = getTasks();
+  const existing = tasks.find(t => t.id === task.id);
+
+  if (existing) {
+    const updated = { ...existing, ...task };
+    setToStorage(STORAGE_KEYS.TASKS, tasks.map(t => t.id === updated.id ? updated : t));
+    return updated;
+  }
+
+  const newTask: StudyTask = {
+    id: uuidv4(),
+    title: task.title,
+    description: task.description || '',
+    topicId: task.topicId || null,
+    priority: task.priority || 'medium',
+    status: task.status || 'todo',
+    dueDate: task.dueDate || null,
+    createdAt: new Date().toISOString(),
+    completedAt: null,
+  };
+
+  setToStorage(STORAGE_KEYS.TASKS, [...tasks, newTask]);
+  return newTask;
+}
+
+export function toggleTaskStatus(id: string): void {
+  const tasks = getTasks();
+  const task = tasks.find(t => t.id === id);
+  if (!task) return;
+
+  const statusCycle: Array<'todo' | 'in_progress' | 'completed'> = ['todo', 'in_progress', 'completed'];
+  const currentIdx = statusCycle.indexOf(task.status);
+  const nextStatus = statusCycle[(currentIdx + 1) % statusCycle.length];
+
+  const updated = {
+    ...task,
+    status: nextStatus,
+    completedAt: nextStatus === 'completed' ? new Date().toISOString() : null,
+  };
+
+  setToStorage(STORAGE_KEYS.TASKS, tasks.map(t => t.id === id ? updated : t));
+}
+
+export function deleteTask(id: string): void {
+  const tasks = getTasks();
+  setToStorage(STORAGE_KEYS.TASKS, tasks.filter(t => t.id !== id));
+}
+
+// ======= CONTENT LIBRARY =======
+
+export function getContentItems(): ContentItem[] {
+  return getFromStorage<ContentItem[]>(STORAGE_KEYS.CONTENT, []);
+}
+
+export function saveContentItem(item: Partial<ContentItem> & { title: string }): ContentItem {
+  const items = getContentItems();
+  const existing = items.find(i => i.id === item.id);
+
+  if (existing) {
+    const updated = { ...existing, ...item, updatedAt: new Date().toISOString() };
+    setToStorage(STORAGE_KEYS.CONTENT, items.map(i => i.id === updated.id ? updated : i));
+    return updated;
+  }
+
+  const newItem: ContentItem = {
+    id: uuidv4(),
+    title: item.title,
+    body: item.body || '',
+    type: item.type || 'note',
+    topicId: item.topicId || null,
+    tags: item.tags || [],
+    url: item.url || null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  setToStorage(STORAGE_KEYS.CONTENT, [...items, newItem]);
+  return newItem;
+}
+
+export function deleteContentItem(id: string): void {
+  const items = getContentItems();
+  setToStorage(STORAGE_KEYS.CONTENT, items.filter(i => i.id !== id));
+}
+
+// ======= AI ASSISTANT =======
+
+export function getChatMessages(): ChatMessage[] {
+  return getFromStorage<ChatMessage[]>(STORAGE_KEYS.CHAT, []);
+}
+
+export function saveChatMessage(msg: Omit<ChatMessage, 'id' | 'timestamp'>): ChatMessage {
+  const messages = getChatMessages();
+  const newMsg: ChatMessage = {
+    id: uuidv4(),
+    role: msg.role,
+    content: msg.content,
+    timestamp: new Date().toISOString(),
+  };
+  setToStorage(STORAGE_KEYS.CHAT, [...messages, newMsg]);
+  return newMsg;
+}
+
+export function clearChat(): void {
+  setToStorage(STORAGE_KEYS.CHAT, []);
+}
+
+export function generateAISuggestion(userMessage: string): string {
+  const topics = getTopics();
+  const entries = getJournalEntries();
+  const tasks = getTasks();
+  const streak = getStudyStreak();
+  const revisions = getRevisionItems();
+
+  const totalHours = entries.reduce((sum, e) => sum + e.hoursStudied, 0);
+  const completedTopics = topics.filter(t => t.status === 'completed' || t.status === 'mastered');
+  const learningTopics = topics.filter(t => t.status === 'learning');
+  const pendingTasks = tasks.filter(t => t.status === 'todo');
+  const dueRevisions = revisions.filter(r => r.nextReview <= new Date().toISOString().split('T')[0]);
+
+  const lowerMsg = userMessage.toLowerCase();
+
+  if (lowerMsg.includes('suggest') || lowerMsg.includes('what should') || lowerMsg.includes('recommend')) {
+    if (dueRevisions.length > 0) {
+      const revTopics = dueRevisions.map(r => topics.find(t => t.id === r.topicId)?.name).filter(Boolean);
+      return `You have ${dueRevisions.length} review(s) due! I recommend starting with: ${revTopics.join(', ')}. Spaced repetition is most effective when reviews are done on schedule.`;
+    }
+    if (learningTopics.length > 0) {
+      return `Continue working on: ${learningTopics.map(t => t.name).join(', ')}. Try to dedicate at least 30 minutes to each. Consider adding subtopics to break them into smaller, manageable chunks.`;
+    }
+    if (topics.length === 0) {
+      return `Welcome! Start by adding your first topic in the Learning Tree. Think about what you want to learn - it could be a programming language, a science subject, a creative skill, or anything you're curious about!`;
+    }
+    return `Great progress! You've covered ${topics.length} topic(s). Consider exploring a new subject area or diving deeper into ${topics[0]?.name} by adding subtopics.`;
+  }
+
+  if (lowerMsg.includes('progress') || lowerMsg.includes('stats') || lowerMsg.includes('how am i')) {
+    return `Here's your learning snapshot:\n- ${topics.length} topics tracked (${completedTopics.length} completed)\n- ${totalHours.toFixed(1)} hours studied total\n- ${streak.currentStreak} day streak (best: ${streak.longestStreak})\n- ${pendingTasks.length} pending tasks\n\n${streak.currentStreak > 0 ? 'Keep the streak going!' : 'Start studying today to build your streak!'}`;
+  }
+
+  if (lowerMsg.includes('plan') || lowerMsg.includes('schedule') || lowerMsg.includes('routine')) {
+    const suggestions: string[] = [];
+    if (dueRevisions.length > 0) suggestions.push(`Review ${dueRevisions.length} due topic(s)`);
+    if (pendingTasks.length > 0) suggestions.push(`Complete ${Math.min(3, pendingTasks.length)} pending task(s)`);
+    if (learningTopics.length > 0) suggestions.push(`Study ${learningTopics[0]?.name} for 30-60 minutes`);
+    suggestions.push('Log your progress in the Journal');
+    return `Here's a suggested study plan for today:\n${suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nRemember: consistency beats intensity. Even 20 minutes a day builds strong knowledge over time.`;
+  }
+
+  if (lowerMsg.includes('motivat') || lowerMsg.includes('stuck') || lowerMsg.includes('hard')) {
+    const motivations = [
+      `You've already invested ${totalHours.toFixed(1)} hours in your growth. Every session compounds!`,
+      `Remember: experts were once beginners too. Your ${streak.currentStreak}-day streak shows real commitment.`,
+      `Try breaking your current topic into smaller subtopics. Small wins build momentum!`,
+      `Consider switching to a different topic for a fresh perspective, then come back. Interleaving helps retention.`,
+    ];
+    return motivations[Math.floor(Math.random() * motivations.length)];
+  }
+
+  if (lowerMsg.includes('tip') || lowerMsg.includes('help') || lowerMsg.includes('how')) {
+    const tips = [
+      'Use the Pomodoro technique: 25 minutes focused study, 5 minutes break. Log each session in your Journal!',
+      'Connect related topics by creating them as subtopics. This builds stronger mental models.',
+      'Review your notes right before sleep - studies show this improves memory consolidation.',
+      'Teach what you learn to someone else (or write it as a note). Teaching is the best way to learn.',
+      'Use the revision scheduler consistently - spaced repetition is scientifically proven to improve long-term retention.',
+    ];
+    return tips[Math.floor(Math.random() * tips.length)];
+  }
+
+  if (lowerMsg.includes('hello') || lowerMsg.includes('hi') || lowerMsg.includes('hey')) {
+    return `Hello! I'm your AI study assistant. I can help you with:\n- Study suggestions and topic recommendations\n- Progress tracking and stats\n- Daily study plans\n- Learning tips and motivation\n\nJust ask me anything about your learning journey!`;
+  }
+
+  return `Based on your data: You have ${topics.length} topic(s), ${totalHours.toFixed(1)} hours logged, and a ${streak.currentStreak}-day streak. ${dueRevisions.length > 0 ? `Don't forget your ${dueRevisions.length} pending review(s)!` : 'Keep up the great work!'}\n\nTry asking me for study suggestions, your progress, a daily plan, or learning tips!`;
+}

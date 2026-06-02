@@ -14,16 +14,22 @@ import {
   ChevronRight,
   Sun,
   Moon,
+  CheckSquare,
+  FolderOpen,
+  Bot,
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 
 const navItems = [
   { href: '/', icon: Brain, label: 'Dashboard' },
   { href: '/topics', icon: TreePine, label: 'Learning Tree' },
+  { href: '/tasks', icon: CheckSquare, label: 'Study Tasks' },
+  { href: '/content', icon: FolderOpen, label: 'Content Library' },
   { href: '/journal', icon: BookOpen, label: 'Journal' },
   { href: '/revision', icon: Calendar, label: 'Revision' },
   { href: '/analytics', icon: BarChart3, label: 'Analytics' },
   { href: '/graph', icon: Network, label: 'Knowledge Graph' },
+  { href: '/assistant', icon: Bot, label: 'AI Assistant' },
 ];
 
 export default function Sidebar() {
