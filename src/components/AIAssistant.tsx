@@ -5,6 +5,7 @@ import { Send, Bot, User, Trash2, Sparkles, Key, X, Check } from 'lucide-react';
 import { ChatMessage } from '@/lib/types';
 import { getChatMessages, saveChatMessage, clearChat, getTopics, getJournalEntries, getStudyStreak, getRevisionItems, getTasks } from '@/lib/store';
 import { getGeminiKey, setGeminiKey, removeGeminiKey, askGemini } from '@/lib/gemini';
+import { generateFallbackResponse } from '@/lib/knowledge-base';
 
 function getInitialMessages(): ChatMessage[] {
   if (typeof window === 'undefined') return [];
@@ -73,8 +74,14 @@ export default function AIAssistant() {
     setInput('');
     setIsTyping(true);
 
-    const context = buildContext();
-    const response = await askGemini(currentInput, context);
+    let response: string;
+    if (hasKey) {
+      const context = buildContext();
+      response = await askGemini(currentInput, context);
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 500));
+      response = generateFallbackResponse(currentInput);
+    }
 
     const assistantMsg = saveChatMessage({ role: 'assistant', content: response });
     setMessages(prev => [...prev, assistantMsg]);
@@ -103,7 +110,7 @@ export default function AIAssistant() {
           <div>
             <h2 className="text-xl font-bold text-gray-900 dark:text-white">AI Study Tutor</h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              {hasKey ? 'Powered by Google Gemini — ask me anything!' : 'Set your Gemini API key to get started'}
+              {hasKey ? 'Powered by Google Gemini — ask me anything!' : 'Built-in knowledge ready — add Gemini key for unlimited topics'}
             </p>
           </div>
         </div>
@@ -239,16 +246,14 @@ export default function AIAssistant() {
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSend()}
-          placeholder={hasKey ? 'Ask me anything — explain a topic, answer doubts...' : 'Set your API key first (click key icon above)'}
-          disabled={!hasKey}
+          placeholder={hasKey ? 'Ask me anything — explain a topic, answer doubts...' : 'Ask about Python, ML, DSA, React, Physics, Math...'}
           className="flex-1 px-4 py-3 border border-gray-200 dark:border-gray-700 rounded-xl
             bg-white dark:bg-gray-800 text-gray-900 dark:text-white
-            focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none
-            disabled:opacity-50 disabled:cursor-not-allowed"
+            focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none"
         />
         <button
           onClick={handleSend}
-          disabled={!input.trim() || !hasKey}
+          disabled={!input.trim()}
           className="px-4 py-3 bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed
             text-white rounded-xl transition-colors"
         >
